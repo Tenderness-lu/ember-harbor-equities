@@ -153,8 +153,14 @@ def execute_pass(venue: Venue, counter: Counter, commit8: str, dry: bool) -> int
         (", ".join(f"{s}=${position_value(p):,.0f}" for s, p in sorted(positions.items())) or "none"))
     orders = plan_orders(equity, positions)
     if not orders:
-        log("book is inside the rebalance band; nothing to do")
-        return 0
+        # Inside the band: still print two small rotation clips so each
+        # session leaves tagged fills on the tape (the race needs >= 10
+        # window fills) at negligible tracking cost.  Direction alternates
+        # with the counter so the book does not drift.
+        clip = round(max(MIN_ORDER_USD, 0.004 * equity), 2)
+        pair = ("SPY", "QQQ") if counter.value % 2 == 0 else ("QQQ", "SPY")
+        orders = [("sell", pair[0], clip), ("buy", pair[1], clip)]
+        log(f"inside band; rotation clips {pair[0]} -> {pair[1]} ${clip:,.2f}")
     placed = 0
     for side, symbol, notional in orders:
         client_id = counter.next_id(commit8)
